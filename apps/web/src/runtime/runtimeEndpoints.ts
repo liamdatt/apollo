@@ -20,4 +20,8 @@ export const endpoints = {
 	flightLogSearch: (q: string) => `${API_ORIGIN}/api/flight-logs/search?q=${encodeURIComponent(q)}`,
 	flightLog: (id: string) => `${API_ORIGIN}/api/flight-logs/${id}`,
 	health: () => `${API_ORIGIN}/api/health`,
+	projects: () => `${API_ORIGIN}/api/projects`,
+	projectsActive: () => `${API_ORIGIN}/api/projects/active`,
+	projectsRegister: () => `${API_ORIGIN}/api/projects/register`,
+	projectsSwitch: () => `${API_ORIGIN}/api/projects/switch`,
 };

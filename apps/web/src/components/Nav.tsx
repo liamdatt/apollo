@@ -1,4 +1,5 @@
 import type { View } from "../app/hotkeys";
+import { ProjectSwitcher } from "./ProjectSwitcher";
 
 interface NavProps {
 	activeView: View;
@@ -36,17 +37,10 @@ function HelmetIcon() {
 export function Nav({ activeView, onViewChange }: NavProps) {
 	return (
 		<header className="bg-bg-surface border-b border-amber/20 px-4 py-0 flex items-stretch">
-			{/* Logo / Title */}
+			{/* Logo / Project Switcher */}
 			<div className="flex items-center gap-3 pr-6 border-r border-amber/20">
 				<HelmetIcon />
-				<div>
-					<div className="text-amber text-sm font-bold tracking-[3px] leading-tight">
-						APOLLO
-					</div>
-					<div className="text-amber/50 text-[9px] tracking-[2px] leading-tight">
-						MISSION CONTROL
-					</div>
-				</div>
+				<ProjectSwitcher />
 			</div>
 
 			{/* Tabs */}
