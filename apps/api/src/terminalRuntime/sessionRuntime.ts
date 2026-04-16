@@ -6,8 +6,10 @@ import { createRequire } from "node:module";
 import type { WebSocket } from "ws";
 import type { AstronautState, WorkspaceMode } from "@apollo/core";
 import type { AstronautSession } from "./types.js";
+import type { CommsManager } from "./commsMessaging.js";
 import { createStateTracker, feedOutput, detectState } from "./agentStateDetection.js";
 import { broadcastMessage, sendMessage } from "./protocol.js";
+import { loadMissionRegistry, persistMissionRegistry } from "./registry.js";
 import {
 	ASTRONAUT_ID_PREFIX,
 	BOOTSTRAP_COMMAND,
@@ -40,6 +42,12 @@ function ensureSpawnHelperExecutable(): void {
 	} catch {
 		// Best-effort — if we can't find or fix it, the spawn call will give a clear error
 	}
+}
+
+let commsManager: CommsManager | null = null;
+
+export function setCommsManager(comms: CommsManager): void {
+	commsManager = comms;
 }
 
 const sessions = new Map<string, AstronautSession>();
@@ -77,6 +85,9 @@ export function createAstronautSession(options: {
 	workspaceMode: WorkspaceMode;
 	cwd: string;
 	initialPrompt?: string;
+	parentAstronautId?: string;
+	assignedTodoIndex?: number;
+	workspaceCwd?: string;
 }): AstronautSession {
 	const astronautId = generateId();
 	const { missionId, displayName, workspaceMode, cwd, initialPrompt } = options;
@@ -110,6 +121,9 @@ export function createAstronautSession(options: {
 		scrollback: "",
 		workspaceMode,
 		createdAt: new Date().toISOString(),
+		parentAstronautId: options.parentAstronautId,
+		assignedTodoIndex: options.assignedTodoIndex,
+		workspaceCwd: options.workspaceCwd,
 	};
 
 	// Track bootstrap state
@@ -155,6 +169,16 @@ export function createAstronautSession(options: {
 	setInterval(() => {
 		const state = detectState(session.stateTracker);
 		if (state !== lastState) {
+			// Deliver queued comms when astronaut goes idle
+			if (state === "standby" && commsManager) {
+				const messages = commsManager.drainReady(astronautId);
+				if (messages.length > 0) {
+					const composed = messages
+						.map(m => commsManager!.formatForInjection(m))
+						.join("\n");
+					session.pty.write(`${BRACKETED_PASTE_START}${composed}${BRACKETED_PASTE_END}\r`);
+				}
+			}
 			lastState = state;
 			broadcastMessage(session, { type: "state", state });
 		}
@@ -173,6 +197,22 @@ export function createAstronautSession(options: {
 	resetIdleTimer();
 
 	sessions.set(astronautId, session);
+
+	// Persist astronaut to mission registry
+	if (options.workspaceCwd) {
+		const reg = loadMissionRegistry(options.workspaceCwd);
+		reg.astronauts[astronautId] = {
+			astronautId,
+			missionId,
+			displayName,
+			workspaceMode,
+			createdAt: session.createdAt,
+			parentAstronautId: options.parentAstronautId,
+			assignedTodoIndex: options.assignedTodoIndex,
+		};
+		persistMissionRegistry(options.workspaceCwd, reg);
+	}
+
 	return session;
 }
 
@@ -182,6 +222,19 @@ export function destroySession(astronautId: string): void {
 	try { session.pty.kill(); } catch {}
 	for (const ws of session.wsClients) { ws.close(); }
 	sessions.delete(astronautId);
+
+	// Mark astronaut as docked in registry (preserve history, don't delete)
+	if (session.workspaceCwd) {
+		try {
+			const reg = loadMissionRegistry(session.workspaceCwd);
+			if (reg.astronauts[astronautId]) {
+				(reg.astronauts[astronautId] as any).state = "docked";
+				persistMissionRegistry(session.workspaceCwd, reg);
+			}
+		} catch {
+			// Best-effort — registry update failure should not block session teardown
+		}
+	}
 }
 
 export function attachWebSocket(astronautId: string, ws: WebSocket): void {

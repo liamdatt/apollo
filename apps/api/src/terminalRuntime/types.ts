@@ -12,6 +12,7 @@ export interface AstronautSession {
 	createdAt: string;
 	parentAstronautId?: string;
 	assignedTodoIndex?: number;
+	workspaceCwd?: string;
 }
 
 export interface AgentStateTracker {
