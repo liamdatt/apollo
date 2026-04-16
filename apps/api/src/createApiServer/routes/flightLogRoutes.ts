@@ -6,9 +6,9 @@ import { readFlightLog } from "../../terminalRuntime/flightLog.js";
 import { FLIGHT_LOG_DIR } from "../../terminalRuntime/constants.js";
 import type { FlightLogEvent } from "@apollo/core";
 
-export function createFlightLogRoutes(stateDir: string) {
+export function createFlightLogRoutes(getStateDir: () => string) {
 	function getLogsDir(): string {
-		return join(stateDir, FLIGHT_LOG_DIR);
+		return join(getStateDir(), FLIGHT_LOG_DIR);
 	}
 
 	function listSessionIds(): string[] {
@@ -20,6 +20,7 @@ export function createFlightLogRoutes(stateDir: string) {
 	}
 
 	async function listSessions(ctx: RouteContext): Promise<void> {
+		const stateDir = getStateDir();
 		const sessionIds = listSessionIds();
 		const sessions = sessionIds.map((sessionId) => {
 			const events = readFlightLog(stateDir, sessionId);
@@ -38,6 +39,7 @@ export function createFlightLogRoutes(stateDir: string) {
 	}
 
 	async function searchSessions(ctx: RouteContext): Promise<void> {
+		const stateDir = getStateDir();
 		const q = ctx.query.get("q");
 		if (!q) {
 			sendError(ctx.res, 400, "q query parameter is required");
@@ -61,6 +63,7 @@ export function createFlightLogRoutes(stateDir: string) {
 	}
 
 	async function getSession(ctx: RouteContext): Promise<void> {
+		const stateDir = getStateDir();
 		const { sessionId } = ctx.params;
 		const events = readFlightLog(stateDir, sessionId);
 		if (events.length === 0) {
@@ -82,6 +85,7 @@ export function createFlightLogRoutes(stateDir: string) {
 	}
 
 	async function exportSession(ctx: RouteContext): Promise<void> {
+		const stateDir = getStateDir();
 		const { sessionId } = ctx.params;
 		const format = ctx.query.get("format") ?? "json";
 		const events = readFlightLog(stateDir, sessionId);

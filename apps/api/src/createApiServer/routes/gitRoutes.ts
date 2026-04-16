@@ -11,11 +11,11 @@ import {
 	mergeMissionPullRequest,
 } from "../../terminalRuntime/gitOperations.js";
 
-export function createGitRoutes(workspaceCwd: string) {
+export function createGitRoutes(getWorkspaceCwd: () => string) {
 	async function getStatus(ctx: RouteContext): Promise<void> {
 		const { missionId } = ctx.params;
 		try {
-			const cwd = getMissionWorktreePath(workspaceCwd, missionId);
+			const cwd = getMissionWorktreePath(getWorkspaceCwd(), missionId);
 			const status = readMissionGitStatus(cwd);
 			sendJson(ctx.res, 200, status);
 		} catch (err) {
@@ -33,7 +33,7 @@ export function createGitRoutes(workspaceCwd: string) {
 			return;
 		}
 		try {
-			const cwd = getMissionWorktreePath(workspaceCwd, missionId);
+			const cwd = getMissionWorktreePath(getWorkspaceCwd(), missionId);
 			const result = commitMissionWorktree(cwd, message);
 			sendJson(ctx.res, 200, { result });
 		} catch (err) {
@@ -45,7 +45,7 @@ export function createGitRoutes(workspaceCwd: string) {
 	async function push(ctx: RouteContext): Promise<void> {
 		const { missionId } = ctx.params;
 		try {
-			const cwd = getMissionWorktreePath(workspaceCwd, missionId);
+			const cwd = getMissionWorktreePath(getWorkspaceCwd(), missionId);
 			const result = pushMissionWorktree(cwd);
 			sendJson(ctx.res, 200, { result });
 		} catch (err) {
@@ -59,7 +59,7 @@ export function createGitRoutes(workspaceCwd: string) {
 		const body = (await ctx.body()) as Record<string, unknown>;
 		const baseBranch = typeof body.baseBranch === "string" ? body.baseBranch : undefined;
 		try {
-			const cwd = getMissionWorktreePath(workspaceCwd, missionId);
+			const cwd = getMissionWorktreePath(getWorkspaceCwd(), missionId);
 			const result = syncMissionWorktree(cwd, baseBranch);
 			sendJson(ctx.res, 200, { result });
 		} catch (err) {
@@ -71,7 +71,7 @@ export function createGitRoutes(workspaceCwd: string) {
 	async function getPr(ctx: RouteContext): Promise<void> {
 		const { missionId } = ctx.params;
 		try {
-			const cwd = getMissionWorktreePath(workspaceCwd, missionId);
+			const cwd = getMissionWorktreePath(getWorkspaceCwd(), missionId);
 			const pr = readMissionPullRequest(cwd);
 			sendJson(ctx.res, 200, pr);
 		} catch (err) {
@@ -94,7 +94,7 @@ export function createGitRoutes(workspaceCwd: string) {
 			return;
 		}
 		try {
-			const cwd = getMissionWorktreePath(workspaceCwd, missionId);
+			const cwd = getMissionWorktreePath(getWorkspaceCwd(), missionId);
 			const url = createMissionPullRequest(cwd, title, prBody);
 			sendJson(ctx.res, 201, { url });
 		} catch (err) {
@@ -106,7 +106,7 @@ export function createGitRoutes(workspaceCwd: string) {
 	async function mergePr(ctx: RouteContext): Promise<void> {
 		const { missionId } = ctx.params;
 		try {
-			const cwd = getMissionWorktreePath(workspaceCwd, missionId);
+			const cwd = getMissionWorktreePath(getWorkspaceCwd(), missionId);
 			const result = mergeMissionPullRequest(cwd);
 			sendJson(ctx.res, 200, { result });
 		} catch (err) {

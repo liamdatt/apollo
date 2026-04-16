@@ -13,13 +13,15 @@ import {
 import { createAstronautSession } from "../../terminalRuntime/sessionRuntime.js";
 import { MISSION_ID_PREFIX, MISSION_DIR } from "../../terminalRuntime/constants.js";
 
-export function createMissionRoutes(workspaceCwd: string) {
+export function createMissionRoutes(getWorkspaceCwd: () => string) {
 	async function listMissions(ctx: RouteContext): Promise<void> {
+		const workspaceCwd = getWorkspaceCwd();
 		const registry = loadMissionRegistry(workspaceCwd);
 		sendJson(ctx.res, 200, Object.values(registry.missions));
 	}
 
 	async function createMission(ctx: RouteContext): Promise<void> {
+		const workspaceCwd = getWorkspaceCwd();
 		const body = (await ctx.body()) as Record<string, unknown>;
 		const name = body?.name;
 		if (!name || typeof name !== "string") {
@@ -55,6 +57,7 @@ export function createMissionRoutes(workspaceCwd: string) {
 	}
 
 	async function getMission(ctx: RouteContext): Promise<void> {
+		const workspaceCwd = getWorkspaceCwd();
 		const { id } = ctx.params;
 		const registry = loadMissionRegistry(workspaceCwd);
 		const mission = registry.missions[id];
@@ -66,6 +69,7 @@ export function createMissionRoutes(workspaceCwd: string) {
 	}
 
 	async function updateMission(ctx: RouteContext): Promise<void> {
+		const workspaceCwd = getWorkspaceCwd();
 		const { id } = ctx.params;
 		const registry = loadMissionRegistry(workspaceCwd);
 		const mission = registry.missions[id];
@@ -84,6 +88,7 @@ export function createMissionRoutes(workspaceCwd: string) {
 	}
 
 	async function deleteMission(ctx: RouteContext): Promise<void> {
+		const workspaceCwd = getWorkspaceCwd();
 		const { id } = ctx.params;
 		const registry = loadMissionRegistry(workspaceCwd);
 		if (!registry.missions[id]) {
@@ -106,6 +111,7 @@ export function createMissionRoutes(workspaceCwd: string) {
 	}
 
 	async function launchAstronaut(ctx: RouteContext): Promise<void> {
+		const workspaceCwd = getWorkspaceCwd();
 		const { id } = ctx.params;
 		const registry = loadMissionRegistry(workspaceCwd);
 		const mission = registry.missions[id];
@@ -147,6 +153,7 @@ export function createMissionRoutes(workspaceCwd: string) {
 	}
 
 	async function crewDeploy(ctx: RouteContext): Promise<void> {
+		const workspaceCwd = getWorkspaceCwd();
 		const { id } = ctx.params;
 		const registry = loadMissionRegistry(workspaceCwd);
 		const mission = registry.missions[id];
@@ -190,6 +197,7 @@ export function createMissionRoutes(workspaceCwd: string) {
 	}
 
 	async function readBriefing(ctx: RouteContext): Promise<void> {
+		const workspaceCwd = getWorkspaceCwd();
 		const { id } = ctx.params;
 		const registry = loadMissionRegistry(workspaceCwd);
 		if (!registry.missions[id]) {
@@ -208,6 +216,7 @@ export function createMissionRoutes(workspaceCwd: string) {
 	}
 
 	async function readBriefingFile(ctx: RouteContext): Promise<void> {
+		const workspaceCwd = getWorkspaceCwd();
 		const { id, file } = ctx.params;
 		const registry = loadMissionRegistry(workspaceCwd);
 		if (!registry.missions[id]) {
@@ -226,6 +235,7 @@ export function createMissionRoutes(workspaceCwd: string) {
 	}
 
 	async function addObjective(ctx: RouteContext): Promise<void> {
+		const workspaceCwd = getWorkspaceCwd();
 		const { id } = ctx.params;
 		const registry = loadMissionRegistry(workspaceCwd);
 		const mission = registry.missions[id];
@@ -254,6 +264,7 @@ export function createMissionRoutes(workspaceCwd: string) {
 	}
 
 	async function updateFlightPlan(ctx: RouteContext): Promise<void> {
+		const workspaceCwd = getWorkspaceCwd();
 		const { id } = ctx.params;
 		const registry = loadMissionRegistry(workspaceCwd);
 		const mission = registry.missions[id];

@@ -12,6 +12,11 @@ import { createAstronautRoutes } from "./routes/astronautRoutes.js";
 import { createCommsRoutes } from "./routes/commsRoutes.js";
 import { createGitRoutes } from "./routes/gitRoutes.js";
 import { createFlightLogRoutes } from "./routes/flightLogRoutes.js";
+import { createProjectRoutes } from "./routes/projectRoutes.js";
+import {
+	initActiveProject,
+	getActiveWorkspaceCwd,
+} from "../terminalRuntime/projectManager.js";
 
 const MIME_TYPES: Record<string, string> = {
 	".html": "text/html",
@@ -27,13 +32,17 @@ const MIME_TYPES: Record<string, string> = {
 export function createApiServer(options: ServerOptions) {
 	const { host, port, allowRemoteAccess, webDistDir } = options;
 
+	initActiveProject(options.workspaceCwd);
+
 	const comms = createCommsManager();
-	const missionRoutes = createMissionRoutes(options.workspaceCwd);
+	const missionRoutes = createMissionRoutes(() => getActiveWorkspaceCwd());
 	const astronautRoutes = createAstronautRoutes();
 	const commsRoutes = createCommsRoutes(comms);
-	const gitRoutes = createGitRoutes(options.workspaceCwd);
-	const stateDir = options.projectStateDir ?? options.workspaceCwd;
-	const flightLogRoutes = createFlightLogRoutes(stateDir);
+	const gitRoutes = createGitRoutes(() => getActiveWorkspaceCwd());
+	const flightLogRoutes = createFlightLogRoutes(
+		() => options.projectStateDir ?? getActiveWorkspaceCwd(),
+	);
+	const projectRoutes = createProjectRoutes();
 
 	const server: Server = createServer(async (req, res) => {
 		const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
@@ -73,6 +82,31 @@ export function createApiServer(options: ServerOptions) {
 				return;
 			}
 
+			let params: Record<string, string> | null;
+
+			// Project routes (more specific /active and /register before /:id)
+			if (method === "GET" && pathname === "/api/projects/active") {
+				await projectRoutes.getActiveProject(ctx);
+				return;
+			}
+			if (method === "GET" && pathname === "/api/projects") {
+				await projectRoutes.listProjects(ctx);
+				return;
+			}
+			if (method === "POST" && pathname === "/api/projects/register") {
+				await projectRoutes.registerProject(ctx);
+				return;
+			}
+			if (method === "POST" && pathname === "/api/projects/switch") {
+				await projectRoutes.switchProject(ctx);
+				return;
+			}
+			if (method === "DELETE" && (params = matchRoute("/api/projects/:id", pathname))) {
+				ctx.params = params;
+				await projectRoutes.removeProject(ctx);
+				return;
+			}
+
 			// Mission routes
 			if (method === "GET" && pathname === "/api/missions") {
 				await missionRoutes.listMissions(ctx);
@@ -84,7 +118,6 @@ export function createApiServer(options: ServerOptions) {
 			}
 
 			// Parameterized mission sub-routes (more specific first)
-			let params: Record<string, string> | null;
 
 			if (method === "POST" && (params = matchRoute("/api/missions/:id/launch", pathname))) {
 				ctx.params = params;

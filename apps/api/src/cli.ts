@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { execSync } from "node:child_process";
+import os from "node:os";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
@@ -135,12 +136,82 @@ async function cmdInit(args: string[]): Promise<void> {
 		writeFileSync(gitignorePath, line, "utf-8");
 	}
 
+	// Register in global registry
+	const globalApolloDir = join(os.homedir(), ".apollo");
+	const globalProjectsFile = join(globalApolloDir, "projects.json");
+	try {
+		if (!existsSync(globalApolloDir)) {
+			mkdirSync(globalApolloDir, { recursive: true });
+		}
+		let projects: Array<{
+			projectId: string;
+			displayName: string;
+			path: string;
+			createdAt: string;
+			lastOpenedAt: string;
+		}> = [];
+		if (existsSync(globalProjectsFile)) {
+			try {
+				const raw = readFileSync(globalProjectsFile, "utf-8");
+				const data = JSON.parse(raw) as { projects?: typeof projects };
+				projects = Array.isArray(data.projects) ? data.projects : [];
+			} catch {
+				projects = [];
+			}
+		}
+		// Idempotent — skip if already registered
+		if (!projects.find((p) => p.path === cwd)) {
+			const now = new Date().toISOString();
+			projects.push({ projectId, displayName: name, path: cwd, createdAt: now, lastOpenedAt: now });
+			writeFileSync(globalProjectsFile, JSON.stringify({ projects }, null, 2), "utf-8");
+		}
+	} catch {
+		// Non-fatal — global registration failing shouldn't block init
+	}
+
 	console.log(`Initialized Apollo project: ${name} (${projectId})`);
 	console.log(`  Created: ${apolloDir}`);
 }
 
 async function cmdProjects(): Promise<void> {
-	console.log("Projects listing not yet implemented.");
+	const globalProjectsFile = join(os.homedir(), ".apollo", "projects.json");
+	if (!existsSync(globalProjectsFile)) {
+		console.log("No projects registered. Run `apollo init` in a project directory.");
+		return;
+	}
+	try {
+		const raw = readFileSync(globalProjectsFile, "utf-8");
+		const data = JSON.parse(raw) as {
+			projects?: Array<{
+				projectId: string;
+				displayName: string;
+				path: string;
+				createdAt: string;
+				lastOpenedAt: string;
+			}>;
+		};
+		const projects = Array.isArray(data.projects) ? data.projects : [];
+		if (projects.length === 0) {
+			console.log("No projects registered.");
+			return;
+		}
+		const sorted = projects
+			.slice()
+			.sort((a, b) => new Date(b.lastOpenedAt).getTime() - new Date(a.lastOpenedAt).getTime());
+		console.log(`\nRegistered Apollo Projects (${sorted.length}):\n`);
+		for (const p of sorted) {
+			const lastOpened = new Date(p.lastOpenedAt).toLocaleString();
+			const stale = !existsSync(join(p.path, ".apollo", "project.json")) ? " [stale]" : "";
+			console.log(`  ${p.displayName}${stale}`);
+			console.log(`    id:          ${p.projectId}`);
+			console.log(`    path:        ${p.path}`);
+			console.log(`    last opened: ${lastOpened}`);
+			console.log();
+		}
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		console.error(`Failed to read projects: ${message}`);
+	}
 }
 
 async function cmdMissionCreate(args: string[]): Promise<void> {
