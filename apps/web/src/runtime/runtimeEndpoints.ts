@@ -4,6 +4,7 @@ export const endpoints = {
 	missions: () => `${API_ORIGIN}/api/missions`,
 	mission: (id: string) => `${API_ORIGIN}/api/missions/${id}`,
 	missionLaunch: (id: string) => `${API_ORIGIN}/api/missions/${id}/launch`,
+	missionSwarm: (id: string) => `${API_ORIGIN}/api/missions/${id}/swarm`,
 	missionCrewDeploy: (id: string) => `${API_ORIGIN}/api/missions/${id}/crew-deploy`,
 	missionBriefing: (id: string) => `${API_ORIGIN}/api/missions/${id}/briefing`,
 	missionFlightPlan: (id: string) => `${API_ORIGIN}/api/missions/${id}/flight-plan`,

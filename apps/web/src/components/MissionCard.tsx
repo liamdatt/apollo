@@ -2,12 +2,12 @@ import { useState } from "react";
 import type { Mission, AstronautSnapshot, MissionStatus } from "@apollo/core";
 import { AstronautBadge } from "./AstronautBadge";
 import { FlightPlan } from "./FlightPlan";
-import { endpoints } from "../runtime/runtimeEndpoints";
 
 interface MissionCardProps {
 	mission: Mission;
 	astronauts: AstronautSnapshot[];
 	onLaunch?: (missionId: string) => void;
+	onSwarm?: (missionId: string) => void;
 }
 
 const STATUS_CONFIG: Record<MissionStatus, { label: string; color: string }> = {
@@ -20,12 +20,11 @@ const STATUS_CONFIG: Record<MissionStatus, { label: string; color: string }> = {
 function ProgressBar({ total, done }: { total: number; done: number }) {
 	if (total === 0) return null;
 	const pct = Math.round((done / total) * 100);
-	const segments = total;
 
 	return (
 		<div className="space-y-1">
 			<div className="flex gap-0.5">
-				{Array.from({ length: segments }).map((_, i) => (
+				{Array.from({ length: total }).map((_, i) => (
 					<div
 						key={i}
 						className={`h-1.5 flex-1 rounded-sm ${i < done ? "bg-amber" : "bg-amber/15"}`}
@@ -39,35 +38,28 @@ function ProgressBar({ total, done }: { total: number; done: number }) {
 	);
 }
 
-export function MissionCard({ mission, astronauts, onLaunch }: MissionCardProps) {
+export function MissionCard({ mission, astronauts, onLaunch, onSwarm }: MissionCardProps) {
 	const statusCfg = STATUS_CONFIG[mission.status];
 	const missionAstronauts = astronauts.filter((a) =>
 		mission.astronautIds.includes(a.astronautId)
 	);
 	const donePlan = mission.flightPlan.filter((f) => f.done).length;
+	const pendingPlan = mission.flightPlan.length - donePlan;
 
 	const [launching, setLaunching] = useState(false);
+	const [swarming, setSwarming] = useState(false);
 
 	const handleLaunch = async () => {
 		if (onLaunch) {
 			onLaunch(mission.missionId);
 			return;
 		}
-		setLaunching(true);
-		try {
-			const res = await fetch(endpoints.missionLaunch(mission.missionId), {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({}),
-			});
-			if (!res.ok) {
-				const err = await res.json().catch(() => ({ error: "Launch failed" }));
-				console.error("Launch failed:", err);
-			}
-		} catch (err) {
-			console.error("Launch error:", err);
-		} finally {
-			setLaunching(false);
+	};
+
+	const handleSwarm = async () => {
+		if (onSwarm) {
+			onSwarm(mission.missionId);
+			return;
 		}
 	};
 
@@ -115,15 +107,24 @@ export function MissionCard({ mission, astronauts, onLaunch }: MissionCardProps)
 				</div>
 			)}
 
-			{/* Launch button */}
-			<div className="mt-auto pt-1">
+			{/* Action buttons */}
+			<div className="mt-auto pt-1 flex gap-2">
 				<button
 					onClick={handleLaunch}
 					disabled={launching}
-					className="w-full py-1.5 text-[11px] tracking-[3px] font-mono border border-amber/40 text-amber hover:bg-amber hover:text-bg-deep transition-colors rounded cursor-pointer disabled:opacity-40 disabled:cursor-wait"
+					className="flex-1 py-1.5 text-[10px] tracking-[3px] font-mono border border-amber/40 text-amber hover:bg-amber hover:text-bg-deep transition-colors rounded cursor-pointer disabled:opacity-40 disabled:cursor-wait"
 				>
 					{launching ? "LAUNCHING..." : "LAUNCH"}
 				</button>
+				{pendingPlan >= 2 && (
+					<button
+						onClick={handleSwarm}
+						disabled={swarming}
+						className="flex-1 py-1.5 text-[10px] tracking-[3px] font-mono border border-red/40 text-red hover:bg-red hover:text-bg-deep transition-colors rounded cursor-pointer disabled:opacity-40 disabled:cursor-wait"
+					>
+						{swarming ? "DEPLOYING..." : "DEPLOY CREW"}
+					</button>
+				)}
 			</div>
 		</div>
 	);

@@ -56,6 +56,25 @@ export function MissionsView({ onNavigate }: { onNavigate?: (view: View) => void
 		}
 	}, [fetchAll, onNavigate]);
 
+	const handleSwarm = useCallback(async (missionId: string) => {
+		try {
+			const res = await fetch(endpoints.missionSwarm(missionId), {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ mode: "shared" }),
+			});
+			if (res.ok) {
+				await fetchAll();
+				onNavigate?.("terminal");
+			} else {
+				const err = await res.json().catch(() => ({ error: "Unknown error" }));
+				console.error("Swarm failed:", err);
+			}
+		} catch (err) {
+			console.error("Swarm error:", err);
+		}
+	}, [fetchAll, onNavigate]);
+
 	if (loading) {
 		return (
 			<div className="flex flex-col h-full">
@@ -113,6 +132,7 @@ export function MissionsView({ onNavigate }: { onNavigate?: (view: View) => void
 							mission={mission}
 							astronauts={astronauts}
 							onLaunch={handleLaunch}
+							onSwarm={handleSwarm}
 						/>
 					))}
 				</div>
