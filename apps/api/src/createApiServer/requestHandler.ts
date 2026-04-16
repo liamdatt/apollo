@@ -7,6 +7,7 @@ import { sendError, readBody, matchRoute } from "./routeHelpers.js";
 import { handleHealthCheck, handleFsListDirs } from "./routes/miscRoutes.js";
 import { createUpgradeHandler } from "./upgradeHandler.js";
 import { createCommsManager } from "../terminalRuntime/commsMessaging.js";
+import { setCommsManager } from "../terminalRuntime/sessionRuntime.js";
 import { createMissionRoutes } from "./routes/missionRoutes.js";
 import { createSwarmRoutes } from "./routes/swarmRoutes.js";
 import { createAstronautRoutes } from "./routes/astronautRoutes.js";
@@ -36,6 +37,7 @@ export function createApiServer(options: ServerOptions) {
 	initActiveProject(options.workspaceCwd);
 
 	const comms = createCommsManager();
+	setCommsManager(comms);
 	const missionRoutes = createMissionRoutes(() => getActiveWorkspaceCwd());
 	const swarmRoutes = createSwarmRoutes(() => getActiveWorkspaceCwd());
 	const astronautRoutes = createAstronautRoutes();
