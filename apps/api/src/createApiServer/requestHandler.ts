@@ -3,6 +3,7 @@ import type { ServerOptions, RouteContext } from "./types.js";
 import { isOriginAllowed } from "./security.js";
 import { sendError, readBody } from "./routeHelpers.js";
 import { handleHealthCheck } from "./routes/miscRoutes.js";
+import { createUpgradeHandler } from "./upgradeHandler.js";
 
 export function createApiServer(options: ServerOptions) {
 	const { host, port, allowRemoteAccess } = options;
@@ -49,6 +50,9 @@ export function createApiServer(options: ServerOptions) {
 			sendError(res, 500, message);
 		}
 	});
+
+	const handleUpgrade = createUpgradeHandler(options);
+	server.on("upgrade", handleUpgrade);
 
 	return {
 		server,
