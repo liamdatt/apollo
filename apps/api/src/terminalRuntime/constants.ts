@@ -1,0 +1,14 @@
+export const ASTRONAUT_ID_PREFIX = "ast-";
+export const MISSION_ID_PREFIX = "msn-";
+export const MISSION_REGISTRY_VERSION = 1;
+export const REGISTRY_PATH = ".apollo/state/missions.json";
+export const FLIGHT_LOG_DIR = "flight-logs";
+export const WORKTREE_DIR = ".apollo/worktrees";
+export const MISSION_DIR = ".apollo/missions";
+export const BRANCH_PREFIX = "apollo/";
+export const BOOTSTRAP_COMMAND = "claude";
+export const IDLE_GRACE_MS = 300_000;
+export const SCROLLBACK_MAX_BYTES = 512 * 1024;
+export const STATE_POLL_INTERVAL_MS = 300;
+export const IDLE_TIMEOUT_MS = 1_600;
+export const STATE_BUFFER_SIZE = 256;
