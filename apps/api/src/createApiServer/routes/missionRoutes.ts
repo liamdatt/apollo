@@ -8,10 +8,43 @@ import { loadMissionRegistry, persistMissionRegistry } from "../../terminalRunti
 import {
 	createMissionWorktree,
 	removeMissionWorktree,
-	getMissionWorktreePath,
 } from "../../terminalRuntime/worktreeManager.js";
 import { createAstronautSession } from "../../terminalRuntime/sessionRuntime.js";
+import {
+	parseTodoFile,
+	addTodoItem,
+	toggleTodoItem,
+	editTodoItem,
+	deleteTodoItem,
+	type TodoParseResult,
+} from "../../terminalRuntime/todoParser.js";
+import { resolvePrompt } from "../../terminalRuntime/promptResolver.js";
 import { MISSION_ID_PREFIX, MISSION_DIR } from "../../terminalRuntime/constants.js";
+
+const MISSION_CONTEXT_INIT_TEMPLATE = `You are working on the "{{missionName}}" mission. For context, todos, and docs, check {{contextPath}}.
+
+Before writing any code, read \`CONTEXT.md\` and \`todo.md\` in that folder for orientation.
+
+## Working Guidelines
+
+- Focus on the incomplete items in todo.md
+- Write or update tests for changes you make. Run tests before declaring done.
+- Commit your work when a task is complete.
+
+Your astronaut ID is \`{{astronautId}}\`.`;
+
+/**
+ * Sync mission.flightPlan from a parsed TodoParseResult.
+ * Preserves existing createdAt timestamps where available.
+ */
+function syncFlightPlan(mission: Mission, parseResult: TodoParseResult): void {
+	mission.flightPlan = parseResult.items.map((item) => ({
+		id: String(item.index),
+		content: item.content,
+		done: item.done,
+		createdAt: mission.flightPlan[item.index]?.createdAt ?? new Date().toISOString(),
+	}));
+}
 
 export function createMissionRoutes(getWorkspaceCwd: () => string) {
 	async function listMissions(ctx: RouteContext): Promise<void> {
@@ -65,6 +98,19 @@ export function createMissionRoutes(getWorkspaceCwd: () => string) {
 			sendError(ctx.res, 404, "Mission not found");
 			return;
 		}
+
+		// Parse todo.md to catch any agent-made edits and keep flightPlan fresh
+		const todoFilePath = join(workspaceCwd, MISSION_DIR, id, "todo.md");
+		if (existsSync(todoFilePath)) {
+			try {
+				const parseResult = parseTodoFile(todoFilePath);
+				syncFlightPlan(mission, parseResult);
+				persistMissionRegistry(workspaceCwd, registry);
+			} catch {
+				// Best-effort — if parse fails, return cached flightPlan
+			}
+		}
+
 		sendJson(ctx.res, 200, mission);
 	}
 
@@ -110,52 +156,6 @@ export function createMissionRoutes(getWorkspaceCwd: () => string) {
 		sendJson(ctx.res, 200, { deleted: true });
 	}
 
-	/**
-	 * Build an initial prompt from the mission's context and flight plan.
-	 * Matches Octogent's buildTentacleInitialPrompt pattern.
-	 */
-	function buildMissionPrompt(mission: Mission, missionId: string, workspaceCwd: string): string {
-		const missionDir = join(workspaceCwd, MISSION_DIR, missionId);
-		let context = "";
-
-		// Read CONTEXT.md if it exists
-		const contextPath = join(missionDir, "CONTEXT.md");
-		if (existsSync(contextPath)) {
-			context = readFileSync(contextPath, "utf-8");
-		}
-
-		// Build flight plan summary
-		const pendingObjectives = mission.flightPlan
-			.filter((item) => !item.done)
-			.map((item) => `- [ ] ${item.content}`)
-			.join("\n");
-
-		const doneObjectives = mission.flightPlan
-			.filter((item) => item.done)
-			.map((item) => `- [x] ${item.content}`)
-			.join("\n");
-
-		let prompt = `You are working on the "${mission.displayName}" mission.`;
-
-		if (context) {
-			prompt += ` For context and docs, check ${MISSION_DIR}/${missionId}/CONTEXT.md`;
-		}
-
-		if (pendingObjectives) {
-			prompt += `\n\n## Pending Objectives\n\n${pendingObjectives}`;
-		}
-
-		if (doneObjectives) {
-			prompt += `\n\n## Completed\n\n${doneObjectives}`;
-		}
-
-		if (mission.description) {
-			prompt += `\n\n## Mission Description\n\n${mission.description}`;
-		}
-
-		return prompt;
-	}
-
 	async function launchAstronaut(ctx: RouteContext): Promise<void> {
 		const workspaceCwd = getWorkspaceCwd();
 		const { id } = ctx.params;
@@ -170,9 +170,14 @@ export function createMissionRoutes(getWorkspaceCwd: () => string) {
 		const mode = (body.mode as string | undefined) ?? "shared";
 		const displayName = (body.displayName as string | undefined) ?? `Astronaut ${Date.now()}`;
 
-		// Use explicit prompt from body, or auto-build from mission context
+		// Use explicit prompt from body, or build from mission-context-init template
+		const contextPath = `${MISSION_DIR}/${id}`;
 		const initialPrompt = (body.initialPrompt as string | undefined)
-			?? buildMissionPrompt(mission, id, workspaceCwd);
+			?? resolvePrompt(MISSION_CONTEXT_INIT_TEMPLATE, {
+				missionName: mission.displayName,
+				contextPath,
+				astronautId: "PENDING",
+			});
 
 		let cwd = workspaceCwd;
 		if (mode === "worktree") {
@@ -185,6 +190,7 @@ export function createMissionRoutes(getWorkspaceCwd: () => string) {
 			workspaceMode: mode === "worktree" ? "worktree" : "shared",
 			cwd,
 			initialPrompt,
+			workspaceCwd,
 		});
 
 		if (!mission.astronautIds.includes(session.astronautId)) {
@@ -300,16 +306,20 @@ export function createMissionRoutes(getWorkspaceCwd: () => string) {
 			return;
 		}
 
-		const item: FlightPlanItem = {
-			id: randomBytes(4).toString("hex"),
-			content,
-			done: false,
+		const todoFilePath = join(workspaceCwd, MISSION_DIR, id, "todo.md");
+		const newTodoItem = addTodoItem(todoFilePath, content);
+
+		const parseResult = parseTodoFile(todoFilePath);
+		syncFlightPlan(mission, parseResult);
+		persistMissionRegistry(workspaceCwd, registry);
+
+		const addedItem: FlightPlanItem = {
+			id: String(newTodoItem.index),
+			content: newTodoItem.content,
+			done: newTodoItem.done,
 			createdAt: new Date().toISOString(),
 		};
-
-		mission.flightPlan.push(item);
-		persistMissionRegistry(workspaceCwd, registry);
-		sendJson(ctx.res, 201, item);
+		sendJson(ctx.res, 201, addedItem);
 	}
 
 	async function updateFlightPlan(ctx: RouteContext): Promise<void> {
@@ -323,33 +333,48 @@ export function createMissionRoutes(getWorkspaceCwd: () => string) {
 		}
 
 		const body = (await ctx.body()) as Record<string, unknown>;
-		const { itemId, action } = body as { itemId?: string; action?: string };
+		const { itemIndex, action } = body as { itemIndex?: number; action?: string };
 
-		if (!itemId || !action) {
-			sendError(ctx.res, 400, "itemId and action are required");
+		if (itemIndex === undefined || itemIndex === null || !action) {
+			sendError(ctx.res, 400, "itemIndex and action are required");
 			return;
 		}
 
-		const itemIndex = mission.flightPlan.findIndex((i) => i.id === itemId);
-		if (itemIndex === -1) {
-			sendError(ctx.res, 404, "Flight plan item not found");
+		if (typeof itemIndex !== "number" || Number.isNaN(itemIndex) || itemIndex < 0) {
+			sendError(ctx.res, 400, "itemIndex must be a non-negative number");
 			return;
 		}
 
-		if (action === "toggle") {
-			mission.flightPlan[itemIndex].done = !mission.flightPlan[itemIndex].done;
-		} else if (action === "edit") {
-			const content = body.content;
-			if (typeof content === "string") {
-				mission.flightPlan[itemIndex].content = content;
+		const todoFilePath = join(workspaceCwd, MISSION_DIR, id, "todo.md");
+
+		try {
+			if (action === "toggle") {
+				toggleTodoItem(todoFilePath, itemIndex);
+			} else if (action === "edit") {
+				const content = body.content;
+				if (typeof content !== "string") {
+					sendError(ctx.res, 400, "content is required for edit action");
+					return;
+				}
+				editTodoItem(todoFilePath, itemIndex, content);
+			} else if (action === "delete") {
+				deleteTodoItem(todoFilePath, itemIndex);
+			} else {
+				sendError(ctx.res, 400, `Unknown action: ${action}`);
+				return;
 			}
-		} else if (action === "delete") {
-			mission.flightPlan.splice(itemIndex, 1);
-		} else {
-			sendError(ctx.res, 400, `Unknown action: ${action}`);
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			if (message.includes("No todo item at index")) {
+				sendError(ctx.res, 404, "Flight plan item not found");
+			} else {
+				throw err;
+			}
 			return;
 		}
 
+		const parseResult = parseTodoFile(todoFilePath);
+		syncFlightPlan(mission, parseResult);
 		persistMissionRegistry(workspaceCwd, registry);
 		sendJson(ctx.res, 200, { flightPlan: mission.flightPlan });
 	}

@@ -8,6 +8,7 @@ import { handleHealthCheck, handleFsListDirs } from "./routes/miscRoutes.js";
 import { createUpgradeHandler } from "./upgradeHandler.js";
 import { createCommsManager } from "../terminalRuntime/commsMessaging.js";
 import { createMissionRoutes } from "./routes/missionRoutes.js";
+import { createSwarmRoutes } from "./routes/swarmRoutes.js";
 import { createAstronautRoutes } from "./routes/astronautRoutes.js";
 import { createCommsRoutes } from "./routes/commsRoutes.js";
 import { createGitRoutes } from "./routes/gitRoutes.js";
@@ -36,6 +37,7 @@ export function createApiServer(options: ServerOptions) {
 
 	const comms = createCommsManager();
 	const missionRoutes = createMissionRoutes(() => getActiveWorkspaceCwd());
+	const swarmRoutes = createSwarmRoutes(() => getActiveWorkspaceCwd());
 	const astronautRoutes = createAstronautRoutes();
 	const commsRoutes = createCommsRoutes(comms);
 	const gitRoutes = createGitRoutes(() => getActiveWorkspaceCwd());
@@ -125,6 +127,16 @@ export function createApiServer(options: ServerOptions) {
 
 			// Parameterized mission sub-routes (more specific first)
 
+			if (method === "POST" && (params = matchRoute("/api/missions/:id/swarm", pathname))) {
+				ctx.params = params;
+				await swarmRoutes.launchSwarm(ctx);
+				return;
+			}
+			if (method === "POST" && (params = matchRoute("/api/missions/:id/todo/:index/solve", pathname))) {
+				ctx.params = params;
+				await swarmRoutes.solveTodoItem(ctx);
+				return;
+			}
 			if (method === "POST" && (params = matchRoute("/api/missions/:id/launch", pathname))) {
 				ctx.params = params;
 				await missionRoutes.launchAstronaut(ctx);
