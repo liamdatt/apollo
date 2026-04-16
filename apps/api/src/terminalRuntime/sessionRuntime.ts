@@ -1,5 +1,8 @@
 import { spawn } from "node-pty";
 import { randomBytes } from "node:crypto";
+import { chmodSync, statSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { createRequire } from "node:module";
 import type { WebSocket } from "ws";
 import type { AstronautState, WorkspaceMode } from "@apollo/core";
 import type { AstronautSession } from "./types.js";
@@ -17,6 +20,27 @@ const BRACKETED_PASTE_START = "\x1b[200~";
 const BRACKETED_PASTE_END = "\x1b[201~";
 const INITIAL_PROMPT_DELAY_MS = 4_000;
 const INITIAL_PROMPT_SUBMIT_DELAY_MS = 200;
+
+/**
+ * Ensure the node-pty spawn-helper binary is executable.
+ * Matches Octogent's ensureNodePtySpawnHelperExecutable().
+ * pnpm sometimes installs prebuilt binaries without +x.
+ */
+function ensureSpawnHelperExecutable(): void {
+	try {
+		const require_ = createRequire(import.meta.url);
+		const nodePtyPath = dirname(require_.resolve("node-pty/package.json"));
+		const arch = process.arch;
+		const platform = process.platform;
+		const helperPath = join(nodePtyPath, "prebuilds", `${platform}-${arch}`, "spawn-helper");
+		const st = statSync(helperPath);
+		if (!(st.mode & 0o111)) {
+			chmodSync(helperPath, st.mode | 0o755);
+		}
+	} catch {
+		// Best-effort — if we can't find or fix it, the spawn call will give a clear error
+	}
+}
 
 const sessions = new Map<string, AstronautSession>();
 
@@ -59,6 +83,7 @@ export function createAstronautSession(options: {
 
 	// Step 1: Spawn the user's interactive shell (NOT claude directly).
 	// Claude will be bootstrapped into the shell when a WebSocket connects.
+	ensureSpawnHelperExecutable();
 	const shellLaunch = getShellLaunch();
 	let pty;
 	try {
