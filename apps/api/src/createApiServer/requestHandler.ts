@@ -1,4 +1,6 @@
 import { createServer, type Server } from "node:http";
+import { createReadStream, existsSync, statSync } from "node:fs";
+import { join, extname } from "node:path";
 import type { ServerOptions, RouteContext } from "./types.js";
 import { isOriginAllowed } from "./security.js";
 import { sendError, readBody, matchRoute } from "./routeHelpers.js";
@@ -11,8 +13,19 @@ import { createCommsRoutes } from "./routes/commsRoutes.js";
 import { createGitRoutes } from "./routes/gitRoutes.js";
 import { createFlightLogRoutes } from "./routes/flightLogRoutes.js";
 
+const MIME_TYPES: Record<string, string> = {
+	".html": "text/html",
+	".js": "application/javascript",
+	".css": "text/css",
+	".json": "application/json",
+	".svg": "image/svg+xml",
+	".png": "image/png",
+	".ico": "image/x-icon",
+	".woff2": "font/woff2",
+};
+
 export function createApiServer(options: ServerOptions) {
-	const { host, port, allowRemoteAccess } = options;
+	const { host, port, allowRemoteAccess, webDistDir } = options;
 
 	const comms = createCommsManager();
 	const missionRoutes = createMissionRoutes(options.workspaceCwd);
@@ -206,6 +219,24 @@ export function createApiServer(options: ServerOptions) {
 				ctx.params = params;
 				await flightLogRoutes.deleteSession(ctx);
 				return;
+			}
+
+			// Static file serving (SPA)
+			if (webDistDir) {
+				const filePath =
+					pathname === "/" ? join(webDistDir, "index.html") : join(webDistDir, pathname);
+				const resolvedPath =
+					existsSync(filePath) && statSync(filePath).isFile()
+						? filePath
+						: join(webDistDir, "index.html");
+
+				if (existsSync(resolvedPath) && statSync(resolvedPath).isFile()) {
+					const ext = extname(resolvedPath);
+					const contentType = MIME_TYPES[ext] ?? "application/octet-stream";
+					res.writeHead(200, { "Content-Type": contentType });
+					createReadStream(resolvedPath).pipe(res);
+					return;
+				}
 			}
 
 			sendError(res, 404, "Not found");

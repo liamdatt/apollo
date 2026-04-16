@@ -1,8 +1,11 @@
 import { createServer } from "node:net";
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { execSync } from "node:child_process";
+
+const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
 const DEFAULT_PORT = 8787;
 const API_BASE = `http://127.0.0.1:${DEFAULT_PORT}`;
@@ -69,6 +72,7 @@ async function cmdStart(args: string[]): Promise<void> {
 
 	const port = await findFreePort(DEFAULT_PORT);
 	const workspaceCwd = process.env.APOLLO_WORKSPACE_CWD ?? process.cwd();
+	const webDistDir = process.env.APOLLO_WEB_DIST_DIR ?? join(__dirname, "../../web/dist");
 
 	const { createApiServer } = await import("./createApiServer/requestHandler.js");
 	const api = createApiServer({
@@ -76,6 +80,7 @@ async function cmdStart(args: string[]): Promise<void> {
 		port,
 		allowRemoteAccess: false,
 		workspaceCwd,
+		webDistDir,
 	});
 
 	await api.start();
