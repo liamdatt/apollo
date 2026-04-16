@@ -5,6 +5,10 @@ function git(cwd: string, args: string): string {
 	return execSync(`git ${args}`, { cwd, encoding: "utf-8", stdio: "pipe" }).trim();
 }
 
+function gh(cwd: string, args: string): string {
+	return execSync(`gh ${args}`, { cwd, encoding: "utf-8", stdio: "pipe" }).trim();
+}
+
 export function readMissionGitStatus(cwd: string): MissionGitStatus {
 	const branch = git(cwd, "branch --show-current");
 	const statusOutput = git(cwd, "status --porcelain");
@@ -35,16 +39,16 @@ export function syncMissionWorktree(cwd: string, baseBranch = "main"): string {
 }
 
 export function createMissionPullRequest(cwd: string, title: string, body: string, baseBranch = "main"): string {
-	return git(cwd, `gh pr create --title "${title}" --body "${body}" --base "${baseBranch}"`);
+	return gh(cwd, `pr create --title "${title}" --body "${body}" --base "${baseBranch}"`);
 }
 
 export function mergeMissionPullRequest(cwd: string): string {
-	return git(cwd, "gh pr merge --squash");
+	return gh(cwd, "pr merge --squash");
 }
 
 export function readMissionPullRequest(cwd: string): MissionPullRequest | null {
 	try {
-		const output = git(cwd, "gh pr view --json number,title,url,state");
+		const output = gh(cwd, "pr view --json number,title,url,state");
 		const pr = JSON.parse(output);
 		return { number: pr.number, title: pr.title, url: pr.url, state: pr.state.toLowerCase() };
 	} catch { return null; }
