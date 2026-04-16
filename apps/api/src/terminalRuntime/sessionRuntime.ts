@@ -37,13 +37,20 @@ export function createAstronautSession(options: {
 	const astronautId = generateId();
 	const { missionId, displayName, workspaceMode, cwd, initialPrompt } = options;
 
-	const pty = spawn(BOOTSTRAP_COMMAND, [], {
-		name: "xterm-256color",
-		cols: 120,
-		rows: 30,
-		cwd,
-		env: { ...process.env, TERM: "xterm-256color" },
-	});
+	let pty;
+	try {
+		pty = spawn(BOOTSTRAP_COMMAND, [], {
+			name: "xterm-256color",
+			cols: 120,
+			rows: 30,
+			cwd,
+			env: { ...process.env, TERM: "xterm-256color" },
+		});
+	} catch (error) {
+		throw new Error(
+			`Failed to spawn terminal (${BOOTSTRAP_COMMAND}): ${error instanceof Error ? error.message : String(error)}. Is '${BOOTSTRAP_COMMAND}' installed and on your PATH?`,
+		);
+	}
 
 	const session: AstronautSession = {
 		astronautId,
@@ -93,9 +100,11 @@ export function createAstronautSession(options: {
 	resetIdleTimer();
 
 	if (initialPrompt) {
+		const BRACKETED_PASTE_START = "\x1b[200~";
+		const BRACKETED_PASTE_END = "\x1b[201~";
 		setTimeout(() => {
-			pty.write(initialPrompt + "\r");
-		}, 2000);
+			pty.write(`${BRACKETED_PASTE_START}${initialPrompt}${BRACKETED_PASTE_END}\r`);
+		}, 4000);
 	}
 
 	sessions.set(astronautId, session);

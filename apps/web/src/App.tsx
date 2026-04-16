@@ -37,7 +37,7 @@ export function App() {
 
 			<main className="flex-1 overflow-hidden" style={{ paddingBottom: "2.5rem" }}>
 				<div className="h-full" style={{ height: "calc(100vh - 2.5rem - 3rem)" }}>
-					{view === "missions" && <MissionsView />}
+					{view === "missions" && <MissionsView onNavigate={setView} />}
 					{view === "terminal" && <TerminalView />}
 					{view === "orbital-map" && <OrbitalMapView />}
 					{view === "flight-logs" && <FlightLogsView />}

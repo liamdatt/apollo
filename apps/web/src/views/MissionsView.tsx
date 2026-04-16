@@ -3,8 +3,9 @@ import type { Mission, AstronautSnapshot } from "@apollo/core";
 import { endpoints } from "../runtime/runtimeEndpoints";
 import { MissionCard } from "../components/MissionCard";
 import { CreateMissionModal } from "../components/CreateMissionModal";
+import type { View } from "../app/hotkeys";
 
-export function MissionsView() {
+export function MissionsView({ onNavigate }: { onNavigate?: (view: View) => void }) {
 	const [missions, setMissions] = useState<Mission[]>([]);
 	const [astronauts, setAstronauts] = useState<AstronautSnapshot[]>([]);
 	const [loading, setLoading] = useState(true);
@@ -35,6 +36,25 @@ export function MissionsView() {
 			clearInterval(id);
 		};
 	}, [fetchAll]);
+
+	const handleLaunch = useCallback(async (missionId: string) => {
+		try {
+			const res = await fetch(endpoints.missionLaunch(missionId), {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({}),
+			});
+			if (res.ok) {
+				await fetchAll();
+				onNavigate?.("terminal");
+			} else {
+				const err = await res.json().catch(() => ({ error: "Unknown error" }));
+				console.error("Launch failed:", err);
+			}
+		} catch (err) {
+			console.error("Launch error:", err);
+		}
+	}, [fetchAll, onNavigate]);
 
 	if (loading) {
 		return (
@@ -92,6 +112,7 @@ export function MissionsView() {
 							key={mission.missionId}
 							mission={mission}
 							astronauts={astronauts}
+							onLaunch={handleLaunch}
 						/>
 					))}
 				</div>

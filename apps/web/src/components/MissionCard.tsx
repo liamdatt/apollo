@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Mission, AstronautSnapshot, MissionStatus } from "@apollo/core";
 import { AstronautBadge } from "./AstronautBadge";
 import { FlightPlan } from "./FlightPlan";
@@ -45,12 +46,29 @@ export function MissionCard({ mission, astronauts, onLaunch }: MissionCardProps)
 	);
 	const donePlan = mission.flightPlan.filter((f) => f.done).length;
 
+	const [launching, setLaunching] = useState(false);
+
 	const handleLaunch = async () => {
 		if (onLaunch) {
 			onLaunch(mission.missionId);
 			return;
 		}
-		await fetch(endpoints.missionLaunch(mission.missionId), { method: "POST" });
+		setLaunching(true);
+		try {
+			const res = await fetch(endpoints.missionLaunch(mission.missionId), {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({}),
+			});
+			if (!res.ok) {
+				const err = await res.json().catch(() => ({ error: "Launch failed" }));
+				console.error("Launch failed:", err);
+			}
+		} catch (err) {
+			console.error("Launch error:", err);
+		} finally {
+			setLaunching(false);
+		}
 	};
 
 	return (
@@ -98,16 +116,15 @@ export function MissionCard({ mission, astronauts, onLaunch }: MissionCardProps)
 			)}
 
 			{/* Launch button */}
-			{mission.status === "idle" && (
-				<div className="mt-auto pt-1">
-					<button
-						onClick={handleLaunch}
-						className="w-full py-1.5 text-[11px] tracking-[3px] font-mono border border-amber/40 text-amber hover:bg-amber hover:text-bg-deep transition-colors rounded cursor-pointer"
-					>
-						LAUNCH
-					</button>
-				</div>
-			)}
+			<div className="mt-auto pt-1">
+				<button
+					onClick={handleLaunch}
+					disabled={launching}
+					className="w-full py-1.5 text-[11px] tracking-[3px] font-mono border border-amber/40 text-amber hover:bg-amber hover:text-bg-deep transition-colors rounded cursor-pointer disabled:opacity-40 disabled:cursor-wait"
+				>
+					{launching ? "LAUNCHING..." : "LAUNCH"}
+				</button>
+			</div>
 		</div>
 	);
 }
