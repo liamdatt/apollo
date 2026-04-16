@@ -110,6 +110,52 @@ export function createMissionRoutes(getWorkspaceCwd: () => string) {
 		sendJson(ctx.res, 200, { deleted: true });
 	}
 
+	/**
+	 * Build an initial prompt from the mission's context and flight plan.
+	 * Matches Octogent's buildTentacleInitialPrompt pattern.
+	 */
+	function buildMissionPrompt(mission: Mission, missionId: string, workspaceCwd: string): string {
+		const missionDir = join(workspaceCwd, MISSION_DIR, missionId);
+		let context = "";
+
+		// Read CONTEXT.md if it exists
+		const contextPath = join(missionDir, "CONTEXT.md");
+		if (existsSync(contextPath)) {
+			context = readFileSync(contextPath, "utf-8");
+		}
+
+		// Build flight plan summary
+		const pendingObjectives = mission.flightPlan
+			.filter((item) => !item.done)
+			.map((item) => `- [ ] ${item.content}`)
+			.join("\n");
+
+		const doneObjectives = mission.flightPlan
+			.filter((item) => item.done)
+			.map((item) => `- [x] ${item.content}`)
+			.join("\n");
+
+		let prompt = `You are working on the "${mission.displayName}" mission.`;
+
+		if (context) {
+			prompt += ` For context and docs, check ${MISSION_DIR}/${missionId}/CONTEXT.md`;
+		}
+
+		if (pendingObjectives) {
+			prompt += `\n\n## Pending Objectives\n\n${pendingObjectives}`;
+		}
+
+		if (doneObjectives) {
+			prompt += `\n\n## Completed\n\n${doneObjectives}`;
+		}
+
+		if (mission.description) {
+			prompt += `\n\n## Mission Description\n\n${mission.description}`;
+		}
+
+		return prompt;
+	}
+
 	async function launchAstronaut(ctx: RouteContext): Promise<void> {
 		const workspaceCwd = getWorkspaceCwd();
 		const { id } = ctx.params;
@@ -123,7 +169,10 @@ export function createMissionRoutes(getWorkspaceCwd: () => string) {
 		const body = (await ctx.body()) as Record<string, unknown>;
 		const mode = (body.mode as string | undefined) ?? "shared";
 		const displayName = (body.displayName as string | undefined) ?? `Astronaut ${Date.now()}`;
-		const initialPrompt = body.initialPrompt as string | undefined;
+
+		// Use explicit prompt from body, or auto-build from mission context
+		const initialPrompt = (body.initialPrompt as string | undefined)
+			?? buildMissionPrompt(mission, id, workspaceCwd);
 
 		let cwd = workspaceCwd;
 		if (mode === "worktree") {
