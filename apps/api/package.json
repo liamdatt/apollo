@@ -1,0 +1,20 @@
+{
+  "name": "@apollo/api",
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "dev": "node --watch --experimental-strip-types src/server.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@apollo/core": "workspace:*",
+    "node-pty": "^1.1.0",
+    "ws": "^8.19.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/ws": "^8.5.0",
+    "vitest": "^3.0.0"
+  }
+}
