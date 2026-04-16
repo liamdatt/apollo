@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { endpoints } from "../runtime/runtimeEndpoints";
+import { FolderBrowser } from "./FolderBrowser";
 
 interface AstronautStates {
 	eva: number;
@@ -43,8 +44,7 @@ function AstronautDots({ states, count }: { states: AstronautStates; count: numb
 export function ProjectSwitcher() {
 	const [open, setOpen] = useState(false);
 	const [projects, setProjects] = useState<ProjectEntry[]>([]);
-	const [adding, setAdding] = useState(false);
-	const [newPath, setNewPath] = useState("");
+	const [browserOpen, setBrowserOpen] = useState(false);
 	const [submittingPath, setSubmittingPath] = useState(false);
 	const containerRef = useRef<HTMLDivElement>(null);
 
@@ -80,7 +80,6 @@ export function ProjectSwitcher() {
 		function handleClickOutside(e: MouseEvent) {
 			if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
 				setOpen(false);
-				setAdding(false);
 			}
 		}
 		if (open) {
@@ -104,20 +103,16 @@ export function ProjectSwitcher() {
 		setOpen(false);
 	}
 
-	async function handleAddProject(e: React.FormEvent) {
-		e.preventDefault();
-		if (!newPath.trim()) return;
+	async function handleFolderSelected(path: string) {
 		setSubmittingPath(true);
 		try {
 			await fetch(endpoints.projectsRegister(), {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ path: newPath.trim() }),
+				body: JSON.stringify({ path }),
 			});
 			const res = await fetch(endpoints.projects());
 			if (res.ok) setProjects(await res.json());
-			setNewPath("");
-			setAdding(false);
 		} catch {
 			// ignore
 		} finally {
@@ -192,44 +187,25 @@ export function ProjectSwitcher() {
 
 					{/* Add project */}
 					<div className="border-t border-amber/15">
-						{!adding ? (
-							<button
-								onClick={() => setAdding(true)}
-								className="w-full text-left px-3 py-2.5 text-[11px] text-amber/50 hover:text-amber tracking-[1px] hover:bg-amber/5 transition-colors cursor-pointer"
-							>
-								+ Add Project...
-							</button>
-						) : (
-							<form onSubmit={handleAddProject} className="p-3 flex flex-col gap-2">
-								<input
-									autoFocus
-									type="text"
-									value={newPath}
-									onChange={(e) => setNewPath(e.target.value)}
-									placeholder="/absolute/path/to/project"
-									className="w-full bg-bg-deep border border-amber/20 rounded px-2 py-1.5 text-[11px] font-mono text-amber/80 placeholder-amber/20 focus:outline-none focus:border-amber/50"
-								/>
-								<div className="flex gap-2">
-									<button
-										type="submit"
-										disabled={!newPath.trim() || submittingPath}
-										className="flex-1 py-1 text-[10px] tracking-[2px] font-mono border border-amber/40 text-amber hover:bg-amber hover:text-bg-deep disabled:opacity-40 disabled:cursor-not-allowed transition-colors rounded cursor-pointer"
-									>
-										{submittingPath ? "ADDING..." : "ADD"}
-									</button>
-									<button
-										type="button"
-										onClick={() => { setAdding(false); setNewPath(""); }}
-										className="px-3 py-1 text-[10px] tracking-[1px] font-mono text-gray/40 hover:text-gray/70 transition-colors cursor-pointer"
-									>
-										CANCEL
-									</button>
-								</div>
-							</form>
-						)}
+						<button
+							onClick={() => { setBrowserOpen(true); setOpen(false); }}
+							disabled={submittingPath}
+							className="w-full text-left px-3 py-2.5 text-[11px] text-amber/50 hover:text-amber tracking-[1px] hover:bg-amber/5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+						>
+							{submittingPath ? "ADDING..." : "+ BROWSE..."}
+						</button>
 					</div>
 				</div>
 			)}
+
+			<FolderBrowser
+				isOpen={browserOpen}
+				onClose={() => setBrowserOpen(false)}
+				onSelect={(path) => {
+					setBrowserOpen(false);
+					handleFolderSelected(path);
+				}}
+			/>
 		</div>
 	);
 }

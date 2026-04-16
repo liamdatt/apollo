@@ -24,4 +24,5 @@ export const endpoints = {
 	projectsActive: () => `${API_ORIGIN}/api/projects/active`,
 	projectsRegister: () => `${API_ORIGIN}/api/projects/register`,
 	projectsSwitch: () => `${API_ORIGIN}/api/projects/switch`,
+	fsListDirs: (path?: string) => `${API_ORIGIN}/api/fs/list-dirs${path ? `?path=${encodeURIComponent(path)}` : ""}`,
 };

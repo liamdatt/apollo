@@ -4,7 +4,7 @@ import { join, extname } from "node:path";
 import type { ServerOptions, RouteContext } from "./types.js";
 import { isOriginAllowed } from "./security.js";
 import { sendError, readBody, matchRoute } from "./routeHelpers.js";
-import { handleHealthCheck } from "./routes/miscRoutes.js";
+import { handleHealthCheck, handleFsListDirs } from "./routes/miscRoutes.js";
 import { createUpgradeHandler } from "./upgradeHandler.js";
 import { createCommsManager } from "../terminalRuntime/commsMessaging.js";
 import { createMissionRoutes } from "./routes/missionRoutes.js";
@@ -79,6 +79,12 @@ export function createApiServer(options: ServerOptions) {
 			// Health check
 			if (method === "GET" && pathname === "/api/health") {
 				await handleHealthCheck(ctx);
+				return;
+			}
+
+			// FS routes
+			if (method === "GET" && pathname === "/api/fs/list-dirs") {
+				await handleFsListDirs(ctx);
 				return;
 			}
 
