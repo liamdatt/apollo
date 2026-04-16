@@ -10,6 +10,8 @@ export interface AstronautSession {
 	scrollback: string;
 	workspaceMode: WorkspaceMode;
 	createdAt: string;
+	parentAstronautId?: string;
+	assignedTodoIndex?: number;
 }
 
 export interface AgentStateTracker {
@@ -31,6 +33,8 @@ export interface PersistedAstronaut {
 	displayName: string;
 	workspaceMode: WorkspaceMode;
 	createdAt: string;
+	parentAstronautId?: string;
+	assignedTodoIndex?: number;
 }
 
 export interface MissionRegistryDocument {

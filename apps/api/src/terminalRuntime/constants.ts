@@ -12,3 +12,5 @@ export const SCROLLBACK_MAX_BYTES = 512 * 1024;
 export const STATE_POLL_INTERVAL_MS = 300;
 export const IDLE_TIMEOUT_MS = 1_600;
 export const STATE_BUFFER_SIZE = 256;
+export const MAX_WORKERS_PER_PARENT = 9;
+export const PROMPTS_DIR = "prompts";
