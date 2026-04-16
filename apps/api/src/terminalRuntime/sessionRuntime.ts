@@ -2,7 +2,7 @@ import { spawn } from "node-pty";
 import { randomBytes } from "node:crypto";
 import type { WebSocket } from "ws";
 import type { AstronautState, WorkspaceMode } from "@apollo/core";
-import type { AstronautSession, AgentStateTracker } from "./types.js";
+import type { AstronautSession } from "./types.js";
 import { createStateTracker, feedOutput, detectState } from "./agentStateDetection.js";
 import { broadcastMessage, sendMessage } from "./protocol.js";
 import {
@@ -12,6 +12,11 @@ import {
 	SCROLLBACK_MAX_BYTES,
 	STATE_POLL_INTERVAL_MS,
 } from "./constants.js";
+
+const BRACKETED_PASTE_START = "\x1b[200~";
+const BRACKETED_PASTE_END = "\x1b[201~";
+const INITIAL_PROMPT_DELAY_MS = 4_000;
+const INITIAL_PROMPT_SUBMIT_DELAY_MS = 200;
 
 const sessions = new Map<string, AstronautSession>();
 
@@ -27,6 +32,21 @@ function generateId(): string {
 	return ASTRONAUT_ID_PREFIX + randomBytes(4).toString("hex");
 }
 
+/**
+ * Resolve the user's interactive shell, matching Octogent's getShellLaunch().
+ * Spawns the user's shell (not claude directly) so PATH, aliases, etc. are available.
+ */
+function getShellLaunch(): { command: string; args: string[] } {
+	if (process.platform === "win32") {
+		return { command: process.env.ComSpec ?? "cmd.exe", args: [] };
+	}
+	const shell = process.env.SHELL?.trim();
+	if (shell && shell.length > 0) {
+		return { command: shell, args: ["-i"] };
+	}
+	return { command: "/bin/bash", args: ["-i"] };
+}
+
 export function createAstronautSession(options: {
 	missionId: string;
 	displayName: string;
@@ -37,18 +57,21 @@ export function createAstronautSession(options: {
 	const astronautId = generateId();
 	const { missionId, displayName, workspaceMode, cwd, initialPrompt } = options;
 
+	// Step 1: Spawn the user's interactive shell (NOT claude directly).
+	// Claude will be bootstrapped into the shell when a WebSocket connects.
+	const shellLaunch = getShellLaunch();
 	let pty;
 	try {
-		pty = spawn(BOOTSTRAP_COMMAND, [], {
+		pty = spawn(shellLaunch.command, shellLaunch.args, {
 			name: "xterm-256color",
 			cols: 120,
 			rows: 30,
 			cwd,
-			env: { ...process.env, TERM: "xterm-256color" },
+			env: { ...process.env, TERM: "xterm-256color", APOLLO_SESSION_ID: astronautId },
 		});
 	} catch (error) {
 		throw new Error(
-			`Failed to spawn terminal (${BOOTSTRAP_COMMAND}): ${error instanceof Error ? error.message : String(error)}. Is '${BOOTSTRAP_COMMAND}' installed and on your PATH?`,
+			`Failed to spawn shell (${shellLaunch.command}): ${error instanceof Error ? error.message : String(error)}`,
 		);
 	}
 
@@ -62,6 +85,31 @@ export function createAstronautSession(options: {
 		scrollback: "",
 		workspaceMode,
 		createdAt: new Date().toISOString(),
+	};
+
+	// Track bootstrap state
+	let isBootstrapCommandSent = false;
+	let isInitialPromptSent = false;
+
+	// Expose bootstrap function for use when WebSocket connects
+	(session as any)._bootstrap = () => {
+		if (isBootstrapCommandSent) return;
+		isBootstrapCommandSent = true;
+
+		// Step 2: Write the claude command into the shell
+		session.pty.write(`${BOOTSTRAP_COMMAND}\r`);
+
+		// Step 3: After claude boots, inject initial prompt if provided
+		if (initialPrompt && !isInitialPromptSent) {
+			setTimeout(() => {
+				if (isInitialPromptSent) return;
+				isInitialPromptSent = true;
+				session.pty.write(`${BRACKETED_PASTE_START}${initialPrompt}${BRACKETED_PASTE_END}`);
+				setTimeout(() => {
+					session.pty.write("\r");
+				}, INITIAL_PROMPT_SUBMIT_DELAY_MS);
+			}, INITIAL_PROMPT_DELAY_MS);
+		}
 	};
 
 	pty.onData((data) => {
@@ -79,7 +127,7 @@ export function createAstronautSession(options: {
 	});
 
 	let lastState: AstronautState = "standby";
-	const pollInterval = setInterval(() => {
+	setInterval(() => {
 		const state = detectState(session.stateTracker);
 		if (state !== lastState) {
 			lastState = state;
@@ -98,14 +146,6 @@ export function createAstronautSession(options: {
 	};
 	pty.onData(() => resetIdleTimer());
 	resetIdleTimer();
-
-	if (initialPrompt) {
-		const BRACKETED_PASTE_START = "\x1b[200~";
-		const BRACKETED_PASTE_END = "\x1b[201~";
-		setTimeout(() => {
-			pty.write(`${BRACKETED_PASTE_START}${initialPrompt}${BRACKETED_PASTE_END}\r`);
-		}, 4000);
-	}
 
 	sessions.set(astronautId, session);
 	return session;
@@ -126,10 +166,18 @@ export function attachWebSocket(astronautId: string, ws: WebSocket): void {
 		return;
 	}
 	session.wsClients.add(ws);
+
+	// Send scrollback history
 	if (session.scrollback) {
 		sendMessage(ws, { type: "history", data: session.scrollback });
 	}
+	// Send current state
 	sendMessage(ws, { type: "state", state: session.stateTracker.currentState });
+
+	// Bootstrap the agent into the shell on first WebSocket connect
+	// (matching Octogent's ensureAgentBootstrapped pattern)
+	(session as any)._bootstrap?.();
+
 	ws.on("message", (raw) => {
 		try {
 			const msg = JSON.parse(raw.toString());
@@ -138,5 +186,6 @@ export function attachWebSocket(astronautId: string, ws: WebSocket): void {
 			}
 		} catch {}
 	});
+
 	ws.on("close", () => { session.wsClients.delete(ws); });
 }
